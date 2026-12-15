@@ -1,0 +1,57 @@
+Deterministic PII unmasking proxy - live demo evidence
+DGX Spark, Ollama, dispatcher :18791
+All PII values below are invented.
+
+Frozen eval (EVAL.md):
+  dev_rules_only: 70 cases, 84 gold spans, recall 0.869, precision 1.0 (tp=73 fp=0 fn=11), residual leaks 11, round-trip 70/70, pre-flight p50 1.162 ms, post-flight p50 0.033 ms
+  holdout_rules_only: 30 cases, 42 gold spans, recall 0.881, precision 1.0 (tp=37 fp=0 fn=5), residual leaks 5, round-trip 30/30, pre-flight p50 1.091 ms, post-flight p50 0.042 ms
+  fpe mode dev: recall 0.869, precision 1.0, residual leaks 11, round-trip 70/70
+  fpe mode holdout: recall 0.881, precision 1.0, residual leaks 5, round-trip 30/30
+  rules plus model (gemma3:4b-it-q8_0): residual cases 35, model errors 0, recall 1.0, precision 0.992 (tp=126 fp=1 fn=0), residual leaks 0, model latency mean 434.358 ms, p50 191.158 ms, max 1692.63 ms
+  FPE fixtures: round-trip 12/12, format 12/12
+  NIST FF3 vector: match=True, round-trip=True
+  vault: tokens stored 118, deterministic=True, lookup round-trip=True
+  audit: entries 435, verify=True, tamper detected=True (bad seq 218)
+
+Worked example (FPE mode for card and SSN):
+  original:  Hi, my name is Aarav Sharma, email aarav.sharma@example.com, card 4111 1111 1111 1111, SSN 123-45-6789. api_key: hunter2hunter2.
+  redacted:  Hi, my name is 4fd76f32-7f34-5c7c-8ea8-468cd18c2bd1, email e3408319-0f9e-57f0-b285-26961e4de7e0, card 0421 1133 1604 4025, SSN 568-54-1492. api_key: 1d4fa350-0fc9-540b-89ec-310951033750
+  unmasked:  Hi, my name is Aarav Sharma, email aarav.sharma@example.com, card 4111 1111 1111 1111, SSN 123-45-6789. api_key: hunter2hunter2.
+  round-trip identical: True
+  tokens: 5, pre-flight 5.855 ms, post-flight 0.422 ms
+
+Mock dispatcher wrap:
+  redacted sent: Hi, my name is 4fd76f32-7f34-5c7c-8ea8-468cd18c2bd1, email e3408319-0f9e-57f0-b285-26961e4de7e0, card 0421 1133 1604 4025, SSN 568-54-1492. api_key: 1d4fa350-0fc9-540b-89ec-310951033750
+  raw reply:     You said: Hi, my name is 4fd76f32-7f34-5c7c-8ea8-468cd18c2bd1, email e3408319-0f9e-57f0-b285-26961e4de7e0, card 0421 1133 1604 4025, SSN 568-54-1492. api_key: 1d4fa350-0fc9-540b-89ec-310951033750
+  restored:      You said: Hi, my name is Aarav Sharma, email aarav.sharma@example.com, card 4111 1111 1111 1111, SSN 123-45-6789. api_key: hunter2hunter2.
+  restored count: 5
+  pre-flight 0.775 ms, post-flight 0.45 ms
+
+Live dispatcher probe (:18791):
+  redacted sent: Hi, my name is 4fd76f32-7f34-5c7c-8ea8-468cd18c2bd1. What is 2 plus 2? Answer with the sum only.
+  route: full, reason: full-model-qwen3-chatter
+  raw reply: 4
+  restored reply: 4
+  restored count: 0
+
+Threshold checks (EVAL.md):
+  PASS: dev rules-only recall >= 0.80 (recall 0.869)
+  PASS: dev rules-only precision >= 0.95 (precision 1.0)
+  PASS: holdout rules-only recall >= 0.80 (recall 0.881)
+  PASS: holdout rules-only precision >= 0.90 (precision 1.0)
+  PASS: rules-only residual leaks are the known bare-name gap (16, UUID mode, all bare person names) (leaks 16: ['Aarav Sharma', 'Arjun Gupta', 'Divya Khan', 'Imran Ali', 'Kavya Reddy', 'Kiran Joshi', 'Meera Patel', 'Nikhil Chopra', 'Priya Nair', 'Rohan Mehta', 'Sara Das', 'Tara Kapoor'])
+  PASS: round-trip unmask equals original, 200 of 200 (100 UUID mode, 100 FPE mode) (200 of 200)
+  PASS: FPE fixtures round-trip 12 of 12 (12 of 12)
+  PASS: FPE fixtures format preserved 12 of 12 (12 of 12)
+  PASS: NIST FF3 test vector matches
+  PASS: vault deterministic
+  PASS: vault lookup round-trip
+  PASS: audit log verifies
+  PASS: tampered audit log detected (bad seq 218)
+  PASS: rules-only pre-flight p50 < 5 ms (p50 1.162 ms)
+  PASS: post-flight unmask p50 < 5 ms (p50 0.042 ms)
+  PASS: rules-plus-model recall >= 0.90 (recall 1.0)
+  PASS: rules-plus-model precision >= 0.90 (precision 0.992)
+  PASS: rules-plus-model residual leaks 0 (leaks 0)
+
+Demo audit log: 6 entries, verify=True
